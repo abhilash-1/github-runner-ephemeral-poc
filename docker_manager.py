@@ -80,8 +80,16 @@ class DockerManager:
                 "GITHUB_URL": github_url,
                 "RUNNER_TOKEN": runner_token,
                 "RUNNER_NAME": runner_name
+            },
+
+            volumes={
+                "/var/run/docker.sock": {
+                    "bind": "/var/run/docker.sock",
+                    "mode": "rw"
+                }
             }
         )
+
 
         print(
             f"Container created: "
