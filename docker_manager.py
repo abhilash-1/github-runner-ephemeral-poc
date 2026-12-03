@@ -1,0 +1,89 @@
+# import docker
+
+
+# class DockerManager:
+
+#     def __init__(self):
+
+#         self.client = docker.from_env()
+
+#     def create_runner(
+#         self,
+#         github_url,
+#         runner_token,
+#         runner_name
+#     ):
+
+#         print(
+#             f"Creating runner: "
+#             f"{runner_name}"
+#         )
+
+#         self.client.containers.run(
+#             image="github-runner-ephemeral-poc:latest",
+
+#             name=runner_name,
+
+#             detach=True,
+
+#             remove=False,
+
+#             environment={
+#                 "GITHUB_URL": github_url,
+#                 "RUNNER_TOKEN": runner_token,
+#                 "RUNNER_NAME": runner_name
+#             },
+
+#             volumes={
+#                 "/var/run/docker.sock": {
+#                     "bind": "/var/run/docker.sock",
+#                     "mode": "rw"
+#                 }
+#             }
+#         )
+
+#         print(
+#             f"Runner container "
+#             f"{runner_name} created."
+#         )
+
+
+import docker
+
+
+class DockerManager:
+
+    def __init__(self):
+
+        self.client = docker.from_env()
+
+    def create_runner(
+        self,
+        github_url,
+        runner_token,
+        runner_name
+    ):
+
+        print(
+            f"Creating container "
+            f"{runner_name}"
+        )
+
+        self.client.containers.run(
+            image="github-runner-ephemeral-poc:latest",
+
+            name=runner_name,
+
+            detach=True,
+
+            environment={
+                "GITHUB_URL": github_url,
+                "RUNNER_TOKEN": runner_token,
+                "RUNNER_NAME": runner_name
+            }
+        )
+
+        print(
+            f"Container created: "
+            f"{runner_name}"
+        )
