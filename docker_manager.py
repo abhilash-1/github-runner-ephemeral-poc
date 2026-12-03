@@ -70,7 +70,7 @@ class DockerManager:
         )
 
         self.client.containers.run(
-            image="github-runner-ephemeral-poc:latest",
+            image="containerized-github-runner:latest",
 
             name=runner_name,
 
