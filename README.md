@@ -1,103 +1,71 @@
-# GitHub Actions Ephemeral Runner Autoscaler – POC Documentation
+# How Our GitHub Actions Ephemeral Runner Autoscaler Works
 
-## 1. Overview
+### The idea
 
-The GitHub Actions Ephemeral Runner Autoscaler is designed to dynamically create temporary, containerized GitHub Actions runners based on workload demand.
+Imagine a GitHub Actions workflow gets triggered, but our permanent self-hosted runner is already busy or offline. Instead of waiting for runner capacity, what if we could automatically create a temporary runner whenever additional capacity is needed?
 
-Instead of depending entirely on permanently running self-hosted runners, the autoscaler monitors GitHub Actions job queues and available runner capacity. When queued jobs cannot be handled by available compatible runners, it creates temporary runner containers to handle the additional workload.
+That's exactly what this POC demonstrates.
 
-Each ephemeral runner is designed to execute a single job and then automatically deregister and terminate.
+### What happens behind the scenes?
 
-## 2. Architecture Components
+We built a Python-based autoscaler that runs on our Azure VM and communicates with GitHub using its REST APIs.
 
-The POC consists of the following components:
+Here's how the process works:
 
-- **Azure Virtual Machine:** Hosts Docker and runs the autoscaler application.
-- **Autoscaler (Python):** Periodically checks GitHub for queued jobs and available runner capacity.
-- **GitHub API Integration:** Retrieves queued job information, registered runner status, and generates runner registration tokens.
-- **Docker Manager:** Creates and manages ephemeral runner containers.
-- **Containerized GitHub Runner:** Registers with GitHub, receives an assigned job, executes it, and exits after completion.
-- **GitHub Actions Workflow:** Defines the jobs and runner labels required for execution.
+1. **Check GitHub:** The autoscaler periodically checks the repository for queued jobs and retrieves the status of registered runners.
 
-## 3. How the Autoscaler Works
+2. **Identify the requirement:** It checks whether an online, idle runner with the required labels is available. If not, it identifies the need for additional capacity.
 
-The autoscaler operates through a continuous polling mechanism.
+3. **Generate a registration token:** Using the GitHub API and our configured Personal Access Token (PAT), it generates a temporary runner registration token.
 
-1. **Polling GitHub:** The Python autoscaler checks GitHub periodically based on the configured polling interval (currently 120 seconds).
+4. **Create a Docker container:** The Docker Manager launches a new container using our containerized GitHub runner image. It passes the runner name, GitHub URL, registration token, and labels as environment variables.
 
-2. **Checking Job Queue:** It retrieves queued jobs from the configured GitHub repository.
+5. **Execute the job:** The container starts the GitHub Actions runner, registers it with the repository, and waits for GitHub to assign a compatible job.
 
-3. **Checking Runner Availability:** It retrieves registered runners and checks their online/offline status, busy/idle status, and labels.
+6. **Clean up automatically:** Once the job completes, the ephemeral runner deregisters itself and exits. Docker's `auto_remove=True` setting automatically removes the container.
 
-4. **Identifying Capacity Requirements:** It identifies queued jobs that do not have a compatible online and idle runner available.
+### How did we implement it?
 
-5. **Creating an Ephemeral Runner:** If additional capacity is required and the configured maximum runner limit allows it, the autoscaler generates a runner registration token through the GitHub API.
+We divided the implementation into three main parts:
 
-6. **Launching the Container:** The Docker Manager creates a new container using the containerized runner image and passes the required GitHub configuration, registration token, runner name, and labels.
+- **GitHub API integration (`github_api.py`):** Handles queued-job retrieval, runner-status checks, and registration-token generation.
+- **Docker Manager (`docker_manager.py`):** Handles creation and management of temporary runner containers.
+- **Autoscaler (`autoscaler.py`):** Coordinates the entire process by checking workload demand, calculating available capacity, and requesting new runners when required.
 
-7. **Job Execution:** The temporary runner registers with GitHub and listens for jobs. GitHub assigns a compatible queued job to the runner.
+The runner itself is configured through an `entrypoint.sh` script, which registers it using GitHub's `config.sh --ephemeral` option and starts the runner using `run.sh`.
 
-8. **Automatic Cleanup:** Once the job completes, the ephemeral runner deregisters itself and exits. Docker's `auto_remove` option automatically removes the container after its process exits.
+### Commands used to run the POC
 
-## 4. Runner Lifecycle
+Start the autoscaler from the project directory:
 
-The ephemeral runner follows this lifecycle:
+```bash
+sudo /home/azureuser/github-runner-ephemeral-poc/venv/bin/python autoscaler.py
+```
 
-**Queued Job → Capacity Check → Runner Creation → GitHub Registration → Job Execution → Runner Deregistration → Container Removal**
+Check running containers:
 
-The runner is configured using GitHub's `--ephemeral` registration option, which allows it to accept only one job before terminating.
+```bash
+sudo docker ps
+```
 
-## 5. Configuration Parameters
+View runner logs while the container is running:
 
-The autoscaler supports configurable parameters through environment variables in the `.env` file.
+```bash
+sudo docker logs -f <container-name>
+```
 
-| Parameter | Purpose |
-|---|---|
-| `POLL_INTERVAL` | Defines how frequently the autoscaler checks GitHub (currently 120 seconds). |
-| `MAX_EPHEMERAL_RUNNERS` | Defines the maximum number of active ephemeral runners allowed. |
-| `EPHEMERAL_RUNNER_PREFIX` | Defines the naming prefix used for temporary runner containers. |
+Check all containers, including stopped ones:
 
-These settings allow the polling frequency, runner capacity, and naming convention to be adjusted without changing the core autoscaler logic.
+```bash
+sudo docker ps -a
+```
 
-## 6. Resource Management
+### What we achieved
 
-Each ephemeral runner container is configured with resource limits to avoid consuming excessive VM resources.
+We successfully tested the complete lifecycle:
 
-Current container configuration:
+**Queued Job → Autoscaler Detection → Docker Container Creation → Runner Registration → Job Execution → Automatic Deregistration → Container Removal**
 
-- Memory limit: 1 GB
-- CPU limit: 0.5 CPU
-- Docker socket mounted into the runner container to allow Docker operations through the host Docker daemon.
-- Automatic container removal after the runner process exits.
+The POC demonstrates that we can provision GitHub Actions runners dynamically instead of maintaining every additional runner as a permanently running container.
 
-## 7. POC Validation
-
-The following functionality has been implemented and tested:
-
-- GitHub API integration for retrieving queued jobs and registered runners.
-- Detection of queued jobs without available compatible runner capacity.
-- Dynamic creation of temporary runner containers.
-- Successful runner registration with GitHub.
-- Successful execution of a GitHub Actions job on an ephemeral runner.
-- Automatic deregistration after job completion.
-- Automatic removal of the completed runner container.
-
-The POC successfully demonstrates the complete ephemeral runner lifecycle.
-
-## 8. Current Scope and Future Enhancements
-
-The current implementation demonstrates queue-based ephemeral runner provisioning on a single Azure VM.
-
-Potential future enhancements include:
-
-- Running the autoscaler as a background service using systemd.
-- Centralized runner and container logging.
-- Improved error handling and recovery for failed runner provisioning.
-- Advanced autoscaling and resource-aware capacity management.
-- Supporting multiple repositories and different application workloads.
-
-## 9. Conclusion
-
-The POC demonstrates how GitHub Actions self-hosted runner infrastructure can dynamically provision temporary containerized runners based on queued workload demand.
-
-This approach reduces the need to keep additional runners running continuously and provides a foundation for a more scalable, resource-managed GitHub Actions runner framework.
+*Current implementation: Single Azure VM, configurable polling interval (120 seconds), and configurable maximum ephemeral runner count.*
