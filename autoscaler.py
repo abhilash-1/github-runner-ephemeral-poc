@@ -123,6 +123,7 @@
 #         print("\nAutoscaler stopped.")'
 
 from dotenv import load_dotenv
+from datetime import datetime, timezone
 
 from github_api import GitHubAPI
 from docker_manager import DockerManager
@@ -148,7 +149,10 @@ def main():
 
     token_data = github.create_registration_token()
 
-    runner_name = "test-runner-001"
+    runner_name = (
+    "slide1-ephemeral-"
+    + datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
+)
 
     print(
         f"Token expires at: "
@@ -160,6 +164,16 @@ def main():
         f"{runner_name}"
     )
 
+    # docker_manager.create_runner(
+    #     github_url=(
+    #         f"https://github.com/"
+    #         f"{github.owner}/"
+    #         f"{github.repo}"
+    #     ),
+    #     runner_token=token_data["token"],
+    #     runner_name=runner_name
+    # )
+
     docker_manager.create_runner(
         github_url=(
             f"https://github.com/"
@@ -167,7 +181,8 @@ def main():
             f"{github.repo}"
         ),
         runner_token=token_data["token"],
-        runner_name=runner_name
+        runner_name=runner_name,
+        runner_labels="ephemeral-test"
     )
 
     print(
